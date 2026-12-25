@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ultimate Ludo Online</title><style>
+body{margin:0 auto;max-width:520px;padding:12px;font:16px system-ui;text-align:center;background:#e9eef0;color:#17272e}
+button,input{font:inherit;padding:12px;margin:4px;border:2px solid #17272e;border-radius:10px;background:#fff;color:#17272e}
+canvas{width:100%;border-radius:12px}#die{font-size:52px;width:90px;height:90px;padding:0}[hidden]{display:none}
+</style></head><body><h1>Ultimate Ludo Online</h1>
+<div id="home"><input id="name" placeholder="Nickname" maxlength="12"><br>
+<button id="quick">Quick match</button><button id="create">Create private room</button><br>
+<input id="codein" placeholder="Room code" maxlength="6"><button id="join">Join room</button><br>
+<button id="lead">Leaderboard</button><div id="board"></div></div>
+<div id="room" hidden><p id="info"></p><button id="share">Invite friends</button><button id="start">Start game</button>
+<canvas id="c" width="600" height="600"></canvas><button id="die">🎲</button><p id="msg"></p><div id="chats"></div><p id="log"></p>
+<button id="leave">Back to menu</button></div>
+<script>
+const C=['#d93a3a','#1f9d55','#e8a700','#2468d8'],N=['Red','Green','Yellow','Blue'],SAFE=[0,8,13,21,26,34,39,47];
+const P=[];const line=(x,y,dx,dy,n)=>{for(let i=0;i<n;i++)P.push([x+dx*i,y+dy*i])};
+[[1,6,1,0,5],[6,5,0,-1,6],[7,0,1,0,1],[8,0,0,1,6],[9,6,1,0,6],[14,7,0,1,1],[14,8,-1,0,6],[8,9,0,1,6],[7,14,-1,0,1],[6,14,0,-1,6],[5,8,-1,0,6],[0,7,1,0,1],[0,6,1,0,1]].forEach(a=>line(...a));
+const HOME=[[1,7,1,0],[7,1,0,1],[13,7,-1,0],[7,13,0,-1]],g=c.getContext('2d');
+let id,code,es,state;
+try{id=localStorage.id;name.value=localStorage.nick||''}catch(e){}
+if(!id){id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.id=id}catch(e){}}
+async function api(type,extra={}){
+ try{const r=await(await fetch('/api',{method:'POST',body:JSON.stringify({type,id,code,name:name.value,...extra})})).json();
+  if(r.error)alert(r.error);return r}catch(e){alert('No connection. Try again.');return{}}}
+function open(k){code=k;try{localStorage.room=k;localStorage.nick=name.value}catch(e){}
+ home.hidden=true;room.hidden=false;es&&es.close();
+ es=new EventSource('/events?code='+k+'&id='+id);
+ es.onmessage=e=>{state=JSON.parse(e.data);render()};
+ es.onerror=()=>{msg.textContent='Reconnecting…';if(es.readyState===2)leave()}}
+function leave(){es&&es.close();try{delete localStorage.room}catch(e){}home.hidden=false;room.hidden=true;state=null}
+async function enter(type,extra){const r=await api(type,extra);if(r.code)open(r.code)}
+quick.onclick=()=>enter('quick');create.onclick=()=>enter('create');join.onclick=()=>enter('join',{code:codein.value});
+document.getElementById('leave').onclick=leave;start.onclick=()=>api('start');die.onclick=()=>api('roll');
+share.onclick=()=>{const u=location.origin+'/?room='+code;navigator.share?navigator.share({text:'Play Ludo with me. Room '+code,url:u}).catch(()=>{}):prompt('Copy this invite link',u)};
+lead.onclick=async()=>{const l=await(await fetch('/leaderboard')).json();board.innerText=l.map((s,i)=>`${i+1}. ${s.name}: ${s.wins} wins in ${s.played}`).join('\n')||'No games yet.'};
+['Good luck!','Nice move!','Oops!','Hurry up!','Well played!'].forEach((t,n)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>api('chat',{n});chats.append(b)});
+function pos(p,i){const s=state.game?state.game.tokens[p][i]:-1;
+ if(s<0){const [x,y]=[[0,0],[9,0],[9,9],[0,9]][p];return[x+2+(i%2)*2,y+2+(i>>1)*2]}
+ if(s<51){const [x,y]=P[(p*13+s)%52];return[x+.5,y+.5]}
+ if(s<56){const [x,y,dx,dy]=HOME[p];return[x+dx*(s-51)+.5,y+dy*(s-51)+.5]}
+ return[[6.6,7.5],[7.5,6.6],[8.4,7.5],[7.5,8.4]][p]}
+function box(x,y,w,h,f){g.fillStyle=f;g.fillRect(x*40,y*40,w*40,h*40);g.strokeRect(x*40,y*40,w*40,h*40)}
+function dot(x,y,r,f){g.beginPath();g.arc(x*40,y*40,r*40,0,7);g.fillStyle=f;g.fill()}
+function text(t,x,y){g.font='bold 22px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(t,x*40,y*40,220)}
+function render(){const {game,players,me}=state,mine=game&&!game.over&&game.turn===me;
+ box(0,0,15,15,'#fff');
+ [[0,0],[9,0],[9,9],[0,9]].forEach(([x,y],p)=>{box(x,y,6,6,C[p]);box(x+1,y+1,4,4,'#fff');const u=players.find(q=>q.seat===p);g.fillStyle='#fff';if(u)text(u.name+(u.online?'':' (away)'),x+3,y+.5)});
+ P.forEach(([x,y],i)=>{box(x,y,1,1,i%13?'#fff':C[i/13]);if(SAFE.includes(i)){g.fillStyle='#889';text('★',x+.5,y+.5)}});
+ HOME.forEach(([x,y,dx,dy],p)=>{for(let i=0;i<5;i++)box(x+dx*i,y+dy*i,1,1,C[p])});
+ box(6,6,3,3,'#dde');
+ if(game)game.seats.forEach(p=>[0,1,2,3].forEach(i=>{const [x,y]=pos(p,i),o=i*.07;if(mine&&p===me&&game.moves.includes(i))dot(x+o,y-o,.52,'#000');dot(x+o,y-o,.4,'#fff');dot(x+o,y-o,.32,C[p]);g.fillStyle='#fff';text(i+1,x+o,y-o)}));
+ info.textContent=`Room ${state.code} · ${players.length}/4 players · You are ${N[me]}`;
+ start.hidden=!(!game||game.over)||!(state.host||state.quick)||players.length<2;
+ die.disabled=!mine||game.roll!==null;die.textContent=game&&game.last?'⚀⚁⚂⚃⚄⚅'[game.last-1]:'🎲';die.style.borderColor=game?C[game.turn]:'';
+ const nm=p=>(players.find(q=>q.seat===p)||{}).name;
+ msg.textContent=!game?'Waiting for players.':game.over?'Winner: '+nm(game.done[0])+'!':mine?(game.roll?'You rolled '+game.roll+'. Tap a ringed token.':'Your turn. Tap the dice.'):nm(game.turn)+' is playing.';
+ log.innerText=state.chat.join('\n')}
+c.onclick=e=>{const gm=state&&state.game;if(!gm||gm.turn!==state.me)return;const b=c.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*15,y=(e.clientY-b.top)/b.height*15;
+ let pick,d=1.2;gm.moves.forEach(i=>{const [a,q]=pos(state.me,i),k=Math.hypot(a-x,q-y);if(k<d){d=k;pick=i}});if(pick!==undefined)api('move',{token:pick})};
+const inv=new URLSearchParams(location.search).get('room');let saved;try{saved=localStorage.room}catch(e){}
+if(inv)codein.value=inv;else if(saved)open(saved);
+</script></body></html>
