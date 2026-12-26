@@ -5,6 +5,7 @@ const CHAT = ['Good luck!', 'Nice move!', 'Oops!', 'Hurry up!', 'Well played!'];
 let stats = {};
 try { stats = JSON.parse(fs.readFileSync(DB)); } catch {}
 const rooms = new Map();
+const CROSS = [0, 2, 1, 3];   // the second player sits diagonally opposite the first
 
 const code = () => { let c; do c = crypto.randomBytes(3).toString('hex').toUpperCase(); while (rooms.has(c)); return c; };
 const view = (r, me) => ({
@@ -36,8 +37,8 @@ function finish(r) {
   fs.writeFile(DB, JSON.stringify(stats), e => e && console.error(e));
 }
 function start(r) {
-  const seats = r.players.length === 2 ? [0, 2] : r.players.map((_, i) => i);
-  r.players.forEach((p, i) => (p.seat = seats[i]));
+  r.players.forEach((p, i) => (p.seat = CROSS[i]));
+  const seats = r.players.map(p => p.seat).sort();
   r.game = R.newGame(seats); r.saved = false; arm(r);
 }
 function join(r, id, name) {
@@ -45,7 +46,7 @@ function join(r, id, name) {
   if (p) return p;
   if (r.game || r.players.length >= 4) return null;
   const key = crypto.createHash('sha256').update(id).digest('hex');
-  p = { id, key, name, seat: [0, 1, 2, 3].find(s => !r.players.some(x => x.seat === s)), res: null, last: 0 };
+  p = { id, key, name, seat: CROSS.find(s => !r.players.some(x => x.seat === s)), res: null, last: 0 };
   r.players.push(p);
   return p;
 }
@@ -93,6 +94,21 @@ function act(body) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const json = (o, s = 200) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  const GOOGLE = process.env.GOOGLE_CLIENT_ID || '';
+  if (url.pathname === '/config') return json({ google: GOOGLE });
+  if (req.method === 'POST' && url.pathname === '/auth') {
+    let raw = '';
+    req.on('data', d => { raw += d; if (raw.length > 5000) req.destroy(); });
+    req.on('end', async () => {
+      try {      // Google checks the signature and expiry; we check the token was issued for this game
+        const token = encodeURIComponent(JSON.parse(raw).credential);
+        const info = await (await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + token)).json();
+        if (!GOOGLE || info.aud !== GOOGLE || !info.sub) return json({ error: 'Sign-in rejected.' }, 401);
+        json({ sub: info.sub, name: info.name, email: info.email, picture: info.picture });
+      } catch { json({ error: 'Sign-in failed.' }, 400); }
+    });
+    return;
+  }
   if (req.method === 'POST' && url.pathname === '/api') {
     let raw = '';
     req.on('data', d => { raw += d; if (raw.length > 1000) req.destroy(); });
