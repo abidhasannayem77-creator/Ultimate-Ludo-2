@@ -110,9 +110,16 @@ const server = http.createServer((req, res) => {
     req.on('close', () => { clearInterval(ping); if (p.res === res) { p.res = null; arm(r); send(r); } });
   } else if (url.pathname === '/leaderboard') {
     json(Object.values(stats).sort((a, b) => b.wins - a.wins).slice(0, 20));
+  } else if (['/manifest.json', '/icon-192.png', '/icon-512.png'].includes(url.pathname)) {
+    res.writeHead(200, { 'Content-Type': url.pathname.endsWith('png') ? 'image/png' : 'application/manifest+json' });
+    fs.createReadStream(path.join(__dirname, url.pathname.slice(1))).on('error', () => res.end()).pipe(res);
+  } else if (url.pathname === '/sw.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache' });
+    res.end(`const c='ludo-1';self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!['/','/manifest.json','/icon-192.png','/icon-512.png'].includes(u.pathname))return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const copy=r.clone();caches.open(c).then(x=>x.put(u.pathname,copy))}return r}).catch(()=>caches.match(u.pathname)))})`);
   } else if (url.pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
+    fs.readFile(path.join(__dirname, 'index.html'), 'utf8', (e, page) =>
+      res.end(e ? 'Game file missing.' : page.replace('<title>', () => '<link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#0a3fa8"><title>')));
   } else json({ error: 'Not found.' }, 404);
 });
 setInterval(() => {          // drop abandoned rooms
