@@ -93,6 +93,7 @@ function act(body) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  res.setHeader('Access-Control-Allow-Origin', '*');   // the Android app calls the server from its own origin (no cookies used)
   const json = (o, s = 200) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   const GOOGLE = process.env.GOOGLE_CLIENT_ID || '';
   if (url.pathname === '/config') return json({ google: GOOGLE });
@@ -142,7 +143,7 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.me
   } else if (url.pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     fs.readFile(path.join(__dirname, 'index.html'), 'utf8', (e, page) =>
-      res.end(e ? 'Game file missing.' : page.replace('<title>', () => '<link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#0a3fa8"><title>')));
+      res.end(e ? 'Game file missing.' : page.replace('<title>', () => '<link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="theme-color" content="#0a3fa8"><title>')));
   } else json({ error: 'Not found.' }, 404);
 });
 setInterval(() => {          // drop abandoned rooms
