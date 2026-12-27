@@ -131,7 +131,14 @@ const server = http.createServer((req, res) => {
     fs.createReadStream(path.join(__dirname, url.pathname.slice(1))).on('error', () => res.end()).pipe(res);
   } else if (url.pathname === '/sw.js') {
     res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache' });
-    res.end(`const c='ludo-1';self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!['/','/manifest.json','/icon-192.png','/icon-512.png'].includes(u.pathname))return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const copy=r.clone();caches.open(c).then(x=>x.put(u.pathname,copy))}return r}).catch(()=>caches.match(u.pathname)))})`);
+    res.end(`const C='ludo-2',FILES=['/','/manifest.json','/icon-192.png','/icon-512.png'];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(x=>Promise.all(FILES.map(f=>x.add(f).catch(()=>{})))))});
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!FILES.includes(u.pathname))return;
+ const net=fetch(e.request).then(async r=>{if(!r.ok)throw r;await(await caches.open(C)).put(u.pathname,r.clone());return r});
+ e.waitUntil(net.catch(()=>{}));
+ e.respondWith(caches.match(u.pathname).then(saved=>{if(!saved)return net.catch(x=>x instanceof Response?x:Response.error());
+  return Promise.race([net,new Promise((_,no)=>setTimeout(no,4000))]).catch(()=>saved)}))});`);
   } else if (url.pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     fs.readFile(path.join(__dirname, 'index.html'), 'utf8', (e, page) =>
@@ -141,4 +148,7 @@ const server = http.createServer((req, res) => {
 setInterval(() => {          // drop abandoned rooms
   for (const [c, r] of rooms) if (!r.players.some(p => p.res) && Date.now() - r.touched > 600000) { clearTimeout(r.timer); rooms.delete(c); }
 }, 60000).unref();
+// Render's proxy reuses connections; Node must keep them open longer than the proxy, or some requests get a 502
+server.keepAliveTimeout = 120000;
+server.headersTimeout = 121000;
 server.listen(process.env.PORT || 3000, () => console.log('Ludo server on port ' + (process.env.PORT || 3000)));

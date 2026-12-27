@@ -82,6 +82,11 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .hero2 svg{display:block;width:min(42vw,160px);height:auto;margin:auto;filter:drop-shadow(0 8px 12px #0008)}.pawns svg{display:block;width:100%;height:56px}
 .av{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#bfe6ff,#1b6fe0);border:2px solid #fff;font-size:1.5rem}.av svg{width:30px;height:30px}.who em .av{margin:auto}
 .shot.sel .btx{outline:4px solid #ffd23f;box-shadow:0 0 18px #ffd23f}.shot.done{filter:grayscale(.7)}
+html{min-height:100%}html,body{overscroll-behavior:none}
+body.lock{position:fixed;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+body.lock #game{padding-top:8px}body.lock .slot{height:82px}
+body.lock #c{width:min(100%,calc(100vh - 250px));width:min(100%,calc(100dvh - 250px));margin:auto}
+body.lock.deshi #c{width:min(100%,calc(100vh - 350px));width:min(100%,calc(100dvh - 350px))}
 </style></head><body><style>#intro{position:fixed;inset:0;z-index:100;background:#f90202;animation:ifade 3s ease forwards}#intro img{width:100%;height:100%;object-fit:contain}
 @keyframes ifade{0%{opacity:0}30%,70%{opacity:1}100%{opacity:0;visibility:hidden}}
 .title{font:900 2.2rem/1 system-ui;color:#fff;text-shadow:0 4px 0 #06297a;margin:8px 0}.title b{display:block;font-size:3.8rem;color:#ffc928;text-shadow:0 5px 0 #a3121a,0 8px 10px #0008}
@@ -209,18 +214,25 @@ function draw(){watchSounds();panels();if(snake){sdraw();return glow()}
  HOME.forEach(([x,y,dx,dy],p)=>{for(let i=0;i<5;i++)box(x+dx*i,y+dy*i,1,1,C[p])});
  [[6,6,6,9],[6,6,9,6],[9,6,9,9],[6,9,9,9]].forEach((t,p)=>{g.beginPath();g.moveTo(t[0]*S,t[1]*S);g.lineTo(t[2]*S,t[3]*S);g.lineTo(7.5*S,7.5*S);g.fillStyle=shade(C[p],240,240,120,120);g.fill();g.lineWidth=2;g.strokeStyle='#fff';g.stroke()});
  deco();
- const seen={};
- T.forEach((ts,p)=>type[p]!='Off'&&ts.forEach((s,i)=>{let [x,y]=pos(p,i);const k=x+','+y,n=seen[k]=(seen[k]||0)+1;x+=(n-1)*.14;y-=(n-1)*.14;
-  const can=V=='deshi'?moves.includes(p*4+i):p==turn&&moves.includes(i);
-  if(can)circle(x,y,.52,'#17272e');
-  pawn(x,y,C[p],i+1)}));
+ const seen={},list=[],now=Date.now();let busyAnim=false;if(animFor!==T){animFor=T;anims={}}
+ T.forEach((ts,p)=>type[p]!='Off'&&ts.forEach((v,i)=>{let [x,y]=pos(p,i);const k=x+','+y,n=seen[k]=(seen[k]||0)+1;x+=(n-1)*.14;y-=(n-1)*.14;
+  const id=p*4+i;let a=anims[id];if(!a)a=anims[id]={x,y,fx:x,fy:y,tx:x,ty:y,t:0,d:1};
+  if(a.tx!==x||a.ty!==y){const far=Math.hypot(x-a.x,y-a.y);Object.assign(a,{fx:a.x,fy:a.y,tx:x,ty:y,t:now,d:far>2?520:270})}
+  const q=Math.min(1,(now-a.t)/a.d),e=q*q*(3-2*q),moving=q<1;if(moving)busyAnim=true;
+  a.x=a.fx+(a.tx-a.fx)*e;a.y=a.fy+(a.ty-a.fy)*e;
+  list.push({p,i,x:a.x,y:a.y,lift:moving?Math.sin(Math.PI*q)*(a.d>300?1.6:.6):0,moving,can:V=='deshi'?moves.includes(id):p==turn&&moves.includes(i)})}));
+ list.sort((a,b)=>a.moving-b.moving||a.y-b.y).forEach(o=>{if(o.can)circle(o.x,o.y,.52+Math.sin(now/150)*.06,'#17272e');
+  if(o.moving){g.fillStyle='#0004';g.beginPath();g.ellipse&&g.ellipse(o.x*S,o.y*S+14,13,5,0,0,7);g.fill()}
+  pawn(o.x,o.y-o.lift,C[o.p],o.i+1)});
+ if(busyAnim&&!framing&&typeof requestAnimationFrame=='function'){framing=true;requestAnimationFrame(()=>{framing=false;if(!game.hidden&&!snake)draw()})}
 }
+let anims={},animFor=null,framing=false;
 const say=t=>{msg.textContent=t;if(over&&!game.hidden)ask(t,[['Back to home',endMatch]])},later=(f,t=650)=>timer=setTimeout(()=>paused?later(f,200):f(),t);
 const bot=()=>type[turn]=='Computer';
 function begin(){
  clearTimeout(timer);type=sel.map(s=>s.value);
  if(type.filter(t=>t!='Off').length<2){say('Choose at least two players, then start a new game.');die.disabled=true;over=true;return}
- T=C.map(()=>[one?0:-1,-1,-1,-1]);done=[];sixes=0;turn=type.findIndex(t=>t!='Off');over=false;ready()}
+ T=C.map(()=>[one?0:-1,-1,-1,-1]);done=[];sixes=0;turn=type[me]=='Player'?me:type.findIndex(t=>t!='Off');over=false;ready()}
 function ready(extra){
  moves=[];busy=false;die.style.borderColor=C[turn];die.style.background=C[turn];document.getElementById('s'+turn).append(die);die.disabled=bot();draw();
  say((extra?extra+' ':'')+N[turn]+(bot()?' (computer) is rolling.':': tap the dice.'));
@@ -283,7 +295,7 @@ function record(order){
  const w=N[order[0]];D.board[w]=(D.board[w]||0)+1;
  if(humans.includes(me)){const place=order.indexOf(me)+1,win=place==1;D.played++;if(win)D.won++;D.coins+=win?100:20;D.hist.unshift((win?'Win':'Loss')+', place '+place+' of '+order.length+', '+mode);D.hist.length=Math.min(D.hist.length,10)}
  save()}
-function screen(html,acts={}){document.body.classList.remove('deshi');document.body.classList.add('lobby');menu.innerHTML=html;menu.hidden=false;game.hidden=true;menu.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{beep(600);acts[b.dataset.a](b.dataset.v)})}
+function screen(html,acts={}){document.body.classList.remove('lock');document.body.classList.remove('deshi');document.body.classList.add('lobby');menu.innerHTML=html;menu.hidden=false;game.hidden=true;menu.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{beep(600);acts[b.dataset.a](b.dataset.v)})}
 const btn=(a,t,v='',cl='')=>`<button data-a="${a}" data-v="${v}" class="${cl}">${t}</button>`,back=btn('b','Back');
 const sv=(b,vb='0 0 64 64')=>`<svg viewBox="${vb}" aria-hidden="true">${b}</svg>`;
 const pawnSv=(c,x,y=0)=>`<g transform="translate(${x} ${y})" stroke="#fff" stroke-width="2" fill="${c}"><path d="M2 46Q13 36 10 24H22Q19 36 30 46Q16 53 2 46Z"/><circle cx="16" cy="15" r="10"/><ellipse cx="12" cy="11" rx="3.5" ry="2.5" fill="#fff" stroke="none" opacity=".8"/></g>`;
@@ -313,7 +325,7 @@ function dpanels(){const onD=V=='deshi'&&!on&&!snake&&!!T;dbox.hidden=!onD;if(!o
 function deshi(who='solo'){screen(head('🇧🇩 Deshi Mode')+`<div class="box"><b>How shared movement works</b><small>Red + Yellow (diagonal corners) fight Green + Blue. At first each player moves only their own tokens. Once both teammates have a token out, the team may move either one's tokens. Shared moves then stay unlocked. The team wins when all 8 tokens are home.</small></div>`+
  [['solo','You control Red + Yellow vs Computer'],['ally','You + computer partner vs Computer'],['four','4 friends on this phone']].map(([k,t])=>btn('w',t,k,k==who?'go':'')).join('')+btn('play','Start Deshi Match','','gold')+back,
  {w:deshi,play:()=>dstart(who),b:home})}
-function dstart(who){clearTimeout(timer);R={...STD};one=false;snake=false;V='deshi';mode='Deshi';me=0;
+function dstart(who){setTimeout(()=>{window.scrollTo&&scrollTo(0,0);document.body.classList.add('lock')},0);clearTimeout(timer);R={...STD};one=false;snake=false;V='deshi';mode='Deshi';me=0;
  const names={solo:[D.name,'Bot Green',D.name+' 2','Bot Blue'],ally:[D.name,'Bot Green','Bot Partner','Bot Blue'],four:[D.name,'Friend 2','Friend 3','Friend 4']}[who];
  const kinds={solo:['Player','Computer','Player','Computer'],ally:['Player','Computer','Computer','Computer'],four:['Player','Player','Player','Player']}[who];
  names.forEach((n,p)=>{N[p]=n;type=type||[];sel[p].value=kinds[p]});type=[...kinds];
@@ -345,7 +357,7 @@ function home(){const due=D.day!=new Date().toDateString();
   day:()=>note(D.day!=new Date().toDateString(),50,'Come back tomorrow for your next daily bonus.',()=>D.day=new Date().toDateString()),
   free:()=>{const h=Math.floor(Date.now()/36e5);note(D.hour!=h,20,'Free coins refill every hour.',()=>D.hour=h)}})}
 function modes(m='classic'){screen(head('Play vs Computer')+pic('bot','Robot','art')+'<b>Choose Game Mode</b>'+['classic','team','quick'].map(k=>shot('m',k,k,k,m==k?'sel':'')).join('')+
- `<button class="dcard" data-a="deshi">🇧🇩 Deshi Mode<br><small>2 vs 2, shared tokens</small></button>`+btn('more','Opponents, colors and token')+`<div class="foot">${shot('b','back','Back')+shot('play','play','Play')}</div>`,{m:modes,deshi:()=>deshi(),more:()=>chooser(true),play:()=>{reset();V=m;start(m=='team'?4:2,true)},b:home})}
+ `<button class="dcard" data-a="deshi">🇧🇩 Deshi Mode<br><small>2 vs 2, shared tokens</small></button>`+btn('more','Opponents, colors and token')+`<div class="foot">${shot('b','back','Back')+shot('play','play','Play')}</div>`,{m:modes,deshi:()=>deshi(),more:()=>chooser(true),play:()=>{reset();me=3;V=m;start(m=='team'?4:2,true)},b:home})}
 function count(n){screen(head('Local Multiplayer')+'<b>Select Players</b><div class="grid">'+[2,3,4].map(k=>`<button class="pc ${k==n?'sel':''}" data-a="n" data-v="${k}">${k}P${pic('n'+k)}</button>`).join('')+'</div>'+btn('more','Names, colors and mode')+`<div class="foot">${shot('b','back','Back')+shot('play','play','Play')}</div>`,
  {n:k=>count(+k),more:()=>chooser(false),play:()=>{reset();V='classic';start(n,false)},b:home})}
 function online(){screen(head('Play Online')+pic('globe','Globe','art')+'<b>Play with players<br>around the world!</b>'+shot('q','qm','Quick Match')+shot('c','cr','Create Room')+shot('j','jr','Join Room')+shot('b','back','Back','','small'),{q:()=>enter('quick'),c:()=>enter('create'),j:net,b:home})}
@@ -363,7 +375,7 @@ function drop(p){sel[p].value=type[p]='Off';if(p==turn)moves=[];
 function matchMenu(){paused=!on;const list=[['Continue playing',resume]];
  if(!on&&!over&&V!='team'&&V!='deshi')list.push(['Remove a player',()=>ask('Who is leaving?',[0,1,2,3].filter(p=>type[p]!='Off'&&!done.includes(p)).map(p=>[N[p],()=>sure('Remove '+N[p]+'?',()=>drop(p))]).concat([['Back',matchMenu]]))]);
  list.push([on?'Leave match':'End full match',()=>sure(on?'Leave this match?':'End the match for everyone?',endMatch)]);ask('Match menu',list)}
-function chooser(cpu,snk,cr){const o={n:2,v:'classic',a:0,names:{}};
+function chooser(cpu,snk,cr){const o={n:2,v:'classic',a:cpu?3:0,names:{}};
  const show=()=>{const pick=(a,v,t,on)=>btn(a,t,v,on?'go':''),ss=seats(o.n,o.a);
   screen((snk||cr?'':`<div class="panel"><h2>Select token</h2>${['pawn','pin','disc'].map(k=>pick('tok',k,k,(D.tok||'pawn')==k)).join('')}</div><div class="panel"><h2>Select game</h2>${[['classic','Classic'],['team','Team up'],['quick','Quick']].map(([k,t])=>pick('v',k,t,o.v==k)).join('')}<p>${{classic:'All 4 tokens home wins.',team:'4 players. Opposite colors are partners.',quick:'First token home wins.'}[o.v]}</p></div>`)+
   `<div class="panel"><h2>Choose color and name</h2>${[0,1,2,3].map(p=>pick('a',p,N0[p],o.a==p)).join('')}<div class="row">${[2,3,4].map(n=>pick('n',n,n+'P',o.n==n)).join('')}</div>${ss.map((p,k)=>`<div class="pl"><i style="background:${C[p]}"></i><input id="n${p}" aria-label="${N0[p]} name" maxlength="12" value="${o.names[k]||(k?(cpu?'Bot ':'Player ')+(cpu?k:k+1):D.name)}" ${cpu&&k?'readonly':''}></div>`).join('')}</div>`+
@@ -372,7 +384,7 @@ function chooser(cpu,snk,cr){const o={n:2,v:'classic',a:0,names:{}};
    play:k=>{V=snk||cr?'classic':o.v;R=cr?{...cr}:{...STD};one=cr?cr.one:k=='1';me=o.a;start(o.n,cpu,snk)},b:home})};
  const keep=ss=>ss.forEach((p,k)=>{const i=document.getElementById('n'+p);if(i)o.names[k]=clean(i.value)});show()}
 const N0=['Red','Green','Yellow','Blue'];
-function start(n,cpu,snk){document.body.classList.remove('deshi');const ss=seats(n,me);mode=snk?'snake and ladders':cpu?'vs computer':'local';
+function start(n,cpu,snk){setTimeout(()=>{window.scrollTo&&scrollTo(0,0);document.body.classList.add('lock')},0);document.body.classList.remove('deshi');const ss=seats(n,me);mode=snk?'snake and ladders':cpu?'vs computer':'local';
  const nm=[0,1,2,3].map(p=>{const i=document.getElementById('n'+p),k=ss.indexOf(p);return(i&&clean(i.value))||(k>0?(cpu?'Bot ':'Player ')+(cpu?k:k+1):D.name)});
  nm.forEach((v,p)=>{N[p]=v;sel[p].value=!ss.includes(p)?'Off':cpu&&p!=me?'Computer':'Player'});
  menu.hidden=true;game.hidden=false;msg.style.display='none';document.body.classList.remove('lobby');theme();snake=!!snk;snake?sbegin():begin()}
@@ -420,7 +432,7 @@ function net(){screen(head('Private Room')+`<div class="box"><b>Room Code</b><in
 async function api(type,extra={}){try{const r=await(await fetch('/api',{method:'POST',body:JSON.stringify({type,id:pid,code,name:D.name,...extra})})).json();if(r.error)msg.textContent=r.error,note2(r.error);return r}catch(e){note2('No connection to the game server.');return{}}}
 function note2(t){if(!on)screen(`<p>${t}</p>`+back,{b:home})}
 async function enter(type,extra){const r=await api(type,extra);if(r.code)watch(r.code)}
-function watch(k){clearTimeout(timer);msg.style.display='';snake=false;V='classic';one=false;R={...STD};code=k;on=true;prev=null;D.room=k;save();theme();menu.hidden=true;game.hidden=false;document.body.classList.remove('lobby');
+function watch(k){document.body.classList.remove('lock');clearTimeout(timer);msg.style.display='';snake=false;V='classic';one=false;R={...STD};code=k;on=true;prev=null;D.room=k;save();theme();menu.hidden=true;game.hidden=false;document.body.classList.remove('lobby');
  type=['Off','Off','Off','Off'];T=C.map(()=>[-1,-1,-1,-1]);bar.hidden=false;es&&es.close();es=new EventSource('/events?code='+k+'&id='+pid);
  es.onmessage=e=>apply(JSON.parse(e.data));es.onerror=()=>{msg.textContent='Reconnecting…';if(es.readyState===2){quit();home()}}}
 function quit(){on=false;es&&es.close();clearTimeout(anim);delete D.room;save();bar.hidden=true}
