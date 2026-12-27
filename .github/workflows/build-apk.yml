@@ -1,3 +1,4 @@
+
 name: Build Ultimate Ludo APK
 
 on:
@@ -24,17 +25,57 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle and build APK
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Configure release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ultimate-ludo-release.jks"
+          chmod 600 "$RUNNER_TEMP/ultimate-ludo-release.jks"
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("app/build.gradle")
+          text = path.read_text()
+          marker = "    compileOptions {"
+          signing = """    signingConfigs {
+                  release {
+                      storeFile file(System.getenv('KEYSTORE_FILE'))
+                      storePassword System.getenv('KEYSTORE_PASSWORD')
+                      keyAlias System.getenv('KEY_ALIAS')
+                      keyPassword System.getenv('KEYSTORE_PASSWORD')
+                  }
+              }
 
-      - name: Upload APK
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+
+          """
+          if marker not in text or "signingConfigs {" in text:
+              raise SystemExit("Gradle signing configuration check failed")
+          path.write_text(text.replace(marker, signing + marker, 1))
+          PY
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/ultimate-ludo-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: gradle assembleRelease
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: Ultimate-Ludo-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Ultimate-Ludo-Signed-Release-APK
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
