@@ -3,9 +3,10 @@ name: Build Ultimate Ludo Android (APK + AAB)
 on:
   workflow_dispatch:
   push:
-    branches:
-      - capacitor-android-build
+    branches: [main, capacitor-android-build]
     paths:
+      - "index.html"
+      - "icon-512.png"
       - ".github/workflows/build-capacitor-android.yml"
 
 permissions:
@@ -34,9 +35,23 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Create Capacitor wrapper
+      - name: Create Capacitor wrapper with the game inside
         run: |
           mkdir -p android-wrapper/www
+          cat > prepare.py <<'PY'
+          # The game is stored inside the app; only online rooms talk to the server.
+          server = 'https://ultimate-ludo.onrender.com'
+          shim = """<script>(()=>{const S='SERVER',f=window.fetch,E=window.EventSource;
+          window.fetch=(u,o)=>u==='/config'?Promise.reject(new Error('app')):f(typeof u==='string'&&u[0]==='/'?S+u:u,o);
+          window.EventSource=function(u){return new E(u[0]==='/'?S+u:u)}})()</script>""".replace('SERVER', server)
+          page = open('index.html', encoding='utf8').read()
+          page = page.replace('location.origin', repr(server))
+          page = page.replace('Google sign-in is not set up yet.', 'Google sign-in works on the website. In the app, play as Guest.')
+          page = page.replace('<head>', '<head>' + shim, 1)
+          open('android-wrapper/www/index.html', 'w', encoding='utf8').write(page)
+          PY
+          python3 prepare.py
+          grep -q "window.EventSource=function" android-wrapper/www/index.html
           cd android-wrapper
           npm init -y
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
@@ -44,33 +59,28 @@ jobs:
           {
             "appId": "com.ultimateludo.game",
             "appName": "Ultimate Ludo",
-            "webDir": "www",
-            "server": {
-              "url": "https://ultimate-ludo.onrender.com",
-              "cleartext": false
-            }
+            "webDir": "www"
           }
           CONFIG
-          cat > www/index.html <<'HTML'
-          <!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-            <meta name="theme-color" content="#111827">
-            <title>Ultimate Ludo</title>
-          </head>
-          <body></body>
-          </html>
-          HTML
           npx cap add android
           npx cap sync android
+
+      - name: Set the app icon
+        run: |
+          res=android-wrapper/android/app/src/main/res
+          rm -rf $res/mipmap-anydpi-v26
+          for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            dir=$res/mipmap-${pair%:*}
+            size=${pair#*:}
+            convert icon-512.png -resize ${size}x${size} $dir/ic_launcher.png
+            cp $dir/ic_launcher.png $dir/ic_launcher_round.png
+          done
 
       - name: Build APK and AAB
         working-directory: android-wrapper/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug bundleRelease
+          ./gradlew assembleDebug bundleRelease --no-daemon
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
